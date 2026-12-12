@@ -222,6 +222,14 @@ body{margin:0;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;background:
 
         <div class="tool-sec">
           <h3>🏠 房間</h3>
+          <div style="margin-bottom:9px" title="把角色（玩家與敵人）腳下的地面線往上移，用來對齊背景圖裡的地面。原本貼在地平線上的物件與觸發點會一起移動。">
+            <div style="display:flex;justify-content:space-between;font-size:.76em;color:#555;font-weight:600">
+              <span>🧍 角色地平線高度</span><span id="horizon-val" style="color:var(--primary)">0 px</span>
+            </div>
+            <input type="range" id="horizon-range" min="0" max="200" step="1" value="0" style="width:100%;margin:4px 0 2px"
+              onpointerdown="beginHorizonDrag()" oninput="setHorizon(this.value,true)" onchange="setHorizon(this.value,false)">
+            <div style="font-size:.68em;color:#888;line-height:1.5">往右拉＝角色站得更高，可對齊背景圖的地面。</div>
+          </div>
           <button class="btn-add" style="background:var(--secondary);font-size:.84em;padding:9px" onclick="openRoomSettings()">📝 房間設定（含敵人）</button>
         </div>
       </div>
@@ -287,6 +295,12 @@ body{margin:0;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;background:
       <input type="text" id="r-wallImgUpper" class="form-control" placeholder="https://...（留空則沿用下層或花紋）" oninput="updateSinglePreview(this,'prev-r-wallImgUpper')">
       <img id="prev-r-wallImgUpper" class="img-preview-box">
     </div>
+    <div class="form-row">
+      <div class="form-group"><label>🧍 角色地平線高度 (px)</label><input type="number" id="r-groundOffset" class="form-control" value="0" min="0" max="200"></div>
+      <div class="form-group" style="flex:2.2">
+        <div class="hint-note" style="margin:0">把角色（玩家與敵人）腳下的地面線往上移 0～200 px，用來對齊背景圖裡的地面；0＝站在房間最底。也可以在編輯畫面右側用滑桿即時調整。</div>
+      </div>
+    </div>
     <div class="form-group">
       <label>🎵 此房間背景音樂 (BGM) 網址 <span style="font-weight:normal;color:#888;font-size:.85em">（可留空）</span></label>
       <input type="text" id="r-bgm" class="form-control" placeholder="https://...">
@@ -303,7 +317,13 @@ body{margin:0;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;background:
       <div class="form-group"><label>每隻能量 (HP)</label><input type="number" id="r-enemyHp" class="form-control" value="60" min="1"></div>
       <div class="form-group"><label>攻擊力</label><input type="number" id="r-enemyAtk" class="form-control" value="10" min="0"></div>
     </div>
+    <div class="form-group" id="r-enemyDrop-grp">
+      <label>🎁 內建機器人全數打倒後掉落的道具</label>
+      <select id="r-enemyDrop" class="form-control"></select>
+    </div>
     <div class="hint-note">「內建機器人」是預設敵人。下方可加入你在全域設定新增的自訂敵人，並各自設定數量與參數。清空所有敵人後房間標記為已清除。</div>
+    <div class="hint-note" id="r-enemyDrop-help">🎁 <b>掉落道具</b>：替某一種敵人指定道具後，該種敵人在本房間<b>全數被打倒</b>時，最後一隻會掉出這個道具，玩家走過去就能撿起、放進背包。想做成「打倒特定的一隻」，把那種敵人的數量設為 1 即可。已經拿過的道具不會重複掉落。</div>
+    <div class="warn-note" id="r-enemyDrop-note" style="display:none;margin-bottom:10px">🎁 想讓敵人掉落道具？請先到「⚙️ 全域設定 → 🎒 背包系統與道具管理」啟用背包並新增道具，這裡就會出現掉落道具的選單。</div>
     <div id="r-enemy-spawns" style="display:flex;flex-direction:column;gap:8px;margin-top:8px"></div>
 
     <h3 class="section-title">📜 前情提要</h3>
@@ -761,9 +781,21 @@ body{margin:0;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;background:
     <div class="form-row">
       <div class="form-group"><label>玩家能量 (HP)</label><input type="number" id="g-playerHp" class="form-control" value="100" min="1"></div>
       <div class="form-group"><label>玩家生命次數</label><input type="number" id="g-lives" class="form-control" value="3" min="1" max="9"></div>
-      <div class="form-group"><label>移動速度</label><input type="number" id="g-speed" class="form-control" value="4" min="1" step="0.5"></div>
     </div>
     <div class="hint-note">玩家能量歸零時扣一條生命並原地復活；生命用盡才 Game Over。機台強化會在此基礎上疊加。</div>
+
+    <h3 class="section-title">🏃 玩家移動速度</h3>
+    <div class="form-row">
+      <div class="form-group" style="flex:2"><label>走路速度：<span id="g-speed-val">4（預設）</span></label>
+        <input type="range" id="g-speed" min="0.5" max="10" step="0.5" value="4" style="width:100%" oninput="updateSpeedLabels()">
+        <div style="display:flex;justify-content:space-between;font-size:.76em;color:#888"><span>🐢 更慢</span><span>更快 🐇</span></div>
+      </div>
+      <div class="form-group"><label>Shift 快跑倍率：<span id="g-runMult-val">1.75×</span></label>
+        <input type="range" id="g-runMult" min="1" max="3" step="0.05" value="1.75" style="width:100%" oninput="updateSpeedLabels()">
+        <div style="font-size:.76em;color:#888">1× ＝ 不能快跑</div>
+      </div>
+    </div>
+    <div class="form-group"><label><input type="checkbox" id="g-speedAdjust"> 允許玩家在遊戲中自己調整速度（按 － 變慢、＋ 變快，範圍 0.5×～2×）</label></div>
 
     <h3 class="section-title">🦸 自訂主角外觀</h3>
     <div class="hint-note" style="background:#f0f7ff;border-color:#b6d4ea;color:#0369a1">
@@ -863,6 +895,7 @@ const FLOOR_TOP=40, FLOOR_BOT=430, UPPER_RISE=390;
 const CHAR_H=130;   // 角色顯示高度（房間牆高 = 3×角色）
 const CHAR_SCALE=0.8;   // 角色/敵人再縮小為 80%
 const GLOBAL_SCALE=0.8;
+const HORIZON_MAX=200;  // 角色地平線最多可比房間底緣高出幾 px
 // 物件真實比例表（與遊戲執行期一致），供所見即所得繪製
 const PROP_SCALES={"lab_00": 0.889, "lab_01": 0.868, "lab_02": 0.868, "lab_03": 0.868, "lab_04": 0.868, "lab_05": 0.868, "lab_06": 0.942, "lab_07": 0.91, "lab_08": 0.889, "lab_09": 0.856, "lab_10": 0.864, "lab_11": 0.977, "lab_12": 0.864, "lab_13": 0.872, "lab_14": 0.852, "lab_15": 0.852, "lab_16": 0.841, "lab_17": 0.86, "lab_18": 0.86, "lab_19": 0.864, "lab_20": 0.856, "lab_21": 0.848, "lab_22": 0.852, "lab_23": 0.845, "lab_24": 0.868, "lab_25": 0.856, "lab_26": 0.837, "lab_27": 0.848, "lab_28": 0.841, "lab_29": 0.848, "lab_30": 0.841, "lab_31": 0.86, "lab_32": 0.845, "lab_33": 0.856, "lab_34": 0.845, "lab_35": 0.893, "lab_36": 1.109, "lab_37": 0.852, "lab_38": 0.86, "lab_39": 0.848, "lab_40": 0.852, "lab_41": 0.852, "lab_42": 0.86, "lab_43": 0.852, "lab_44": 0.88, "lab_45": 0.86, "lab_46": 0.845, "lab_47": 0.845, "lab_48": 0.852, "lab_49": 0.848, "lab_50": 0.856, "lab_51": 0.848, "lab_52": 0.841, "lab_53": 0.86, "lab_54": 0.852, "lab_55": 0.852, "lab_56": 0.841, "lab_57": 0.841, "lab_58": 1.212, "lab_59": 0.893, "lab_60": 0.901, "lab_61": 1.014, "lab_62": 0.884, "lab_63": 0.966, "lab_64": 0.893, "lab_65": 0.906, "lab_66": 0.884, "lab_67": 0.889, "lab_68": 0.901, "lab_69": 0.889, "lab_70": 0.893, "lab_71": 0.897, "lab_72": 0.88, "lab_73": 0.884, "lab_74": 1.042, "lab_75": 0.962, "lab_76": 0.928, "lab_77": 0.876, "lab_78": 1.195, "lab_79": 1.186, "lab_80": 1.048, "lab_81": 1.105, "lab_82": 1.413, "lab_83": 0.957, "lab_84": 0.756, "lab_85": 0.822, "lab_86": 1.091, "lab_87": 1.058, "lab_88": 1.109, "lab_89": 1.127, "lab_90": 0.615, "lab_91": 0.649, "lab_92": 0.73, "lab_93": 0.718, "lab_94": 0.713, "lab_95": 0.71, "lab_96": 0.791, "lab_97": 0.962, "lab_98": 0.759, "lab_99": 0.897, "lab_100": 0.768, "lab_101": 0.897, "lab_102": 0.897, "lab_103": 0.724, "lab_104": 0.713, "lab_105": 0.357, "lab_106": 0.801, "lab_107": 0.71, "lab_108": 0.713, "lab_109": 0.747, "lab_110": 0.718, "lab_111": 0.702, "lab_112": 0.708, "lab_113": 1.425, "lab_114": 1.605, "lab_115": 1.03, "lab_116": 1.25, "lab_117": 1.157, "lab_118": 1.096, "lab_119": 1.157, "lab_120": 1.025, "lab_121": 1.047, "lab_122": 0.724, "lab_123": 0.708, "lab_124": 0.724, "lab_125": 0.738, "lab_126": 0.732, "lab_127": 0.91, "lab_128": 0.738, "lab_129": 0.791, "lab_130": 0.972, "lab_131": 0.738, "lab_132": 0.716, "lab_133": 0.713, "lab_134": 0.826, "lab_135": 0.952, "lab_136": 0.957, "lab_137": 0.738, "lab_138": 0.759, "lab_139": 0.75, "lab_140": 0.75, "lab_141": 0.747, "lab_142": 0.762, "lab_143": 0.759, "lab_144": 0.744, "lab_145": 0.741, "lab_146": 0.651, "lab_147": 0.744};
 // 玩家/敵人精靈圖（所見即所得預覽用）
@@ -927,6 +960,7 @@ function newGameData(){
     backpackEnabled:false, timeLimitEnabled:false, timeLimitSeconds:300,
     // ACT 專屬：玩家武器與能量（取代 Exploration 的體力設定）
     weapon:"blaster", weaponDmg:20, weaponCd:14, playerHp:100, lives:3, playerSpeed:4,
+    playerRunMult:1.75, allowSpeedAdjust:false,
     lang:"zh", items:[], enemies:[], customMachines:[], rooms:{}
   };
 }
@@ -950,6 +984,7 @@ function makeStarterProject(){
     objects:[ {id:'obj_start', src:'builtin', prop:prop, x:1050, y:430, scale:1, floor:0, collide:true} ],
     triggers:[],
     enemyCount:1, enemyHp:60, enemyAtk:10,
+    groundOffset:0, enemyDropItem:'',
     enemySpawns:[{typeId:'en_start', count:1, hp:50, atk:10, speed:2}],
     uiX:80, uiY:80
   };
@@ -959,6 +994,39 @@ let currentRoomId=null, activeView='room', editMode='select', objSource='builtin
 let selectedProp=null, selectedPickup=null, addTrgPending=false;
 let selectedObj=null, draggingObj=null, draggingTrg=null, draggedNode=null, resizingObj=null;
 let currentTHints=[], currentInteractOptions=[], activeMediaArrays={};
+
+/* ---------- 角色地平線（每個房間各自設定） ----------
+   groundOffset = 角色（玩家與敵人）腳下的地面線，比房間底緣(FLOOR_BOT)高出幾 px。
+   用來把角色對齊背景圖裡的地面；遊戲執行期使用同一個數值。 */
+let _horizonFollow=null;   // 調整期間，原本貼在地平線上、要跟著一起移動的物件/觸發點
+function roomGround(r){ return FLOOR_BOT-Math.max(0,Math.min(HORIZON_MAX,(r&&r.groundOffset)||0)); }
+// 地平線被拉高時，物件/觸發點拖到附近就吸附上去，方便擺在角色腳下的地面
+function snapToHorizon(r,y){ const hz=roomGround(r); return (hz<FLOOR_BOT&&Math.abs(y-hz)<=6)?hz:y; }
+function applyHorizon(r,v){
+  const nv=Math.max(0,Math.min(HORIZON_MAX,Math.round(Number(v))||0));
+  const oldG=roomGround(r);
+  if(!_horizonFollow){
+    const yOf=o=>(o.y!=null?o.y:FLOOR_BOT);
+    _horizonFollow=[...(r.objects||[]),...(r.triggers||[])]
+      .filter(o=>Math.abs(yOf(o)-oldG)<=4).map(o=>({o,d:yOf(o)-oldG}));
+  }
+  r.groundOffset=nv;
+  const newG=roomGround(r);
+  _horizonFollow.forEach(f=>{ f.o.y=newG+f.d; });
+}
+function beginHorizonDrag(){ _horizonFollow=null; }
+function setHorizon(v,live){
+  const r=currentRoomId&&gameData.rooms[currentRoomId]; if(!r) return;
+  applyHorizon(r,v);
+  if(!live){ _horizonFollow=null; autoSave(); }
+  syncHorizonUI(); redrawStage();
+}
+function syncHorizonUI(){
+  const r=currentRoomId&&gameData.rooms[currentRoomId];
+  const g=r?FLOOR_BOT-roomGround(r):0;
+  const rg=document.getElementById('horizon-range'); if(rg){ rg.value=g; rg.disabled=!r; }
+  const lb=document.getElementById('horizon-val'); if(lb) lb.textContent=g+' px';
+}
 
 /* ---------- 儲存 ---------- */
 function autoSave(){ try{ localStorage.setItem('actmaker_data', JSON.stringify(gameData,(k,v)=>k==='_img'||k==='_handle'?undefined:v)); }catch(e){} }
@@ -1010,13 +1078,14 @@ function createNewRoom(){
     preludeStory:'', preludeMedia:[], endStory:'', endMedia:[],
     objects:[], triggers:[],
     enemyCount:2, enemyHp:60, enemyAtk:10,
+    groundOffset:0, enemyDropItem:'',
     uiX:60+Math.random()*80, uiY:60+Math.random()*80
   };
   autoSave(); renderRoomList(); selectRoom(id);
 }
 function selectRoom(id){
-  currentRoomId=id; selectedObj=null;
-  renderRoomList(); resizeStage(); updateStageInfo();
+  currentRoomId=id; selectedObj=null; _horizonFollow=null;
+  renderRoomList(); resizeStage(); updateStageInfo(); syncHorizonUI();
 }
 function renderRoomList(){
   const box=document.getElementById('room-list'); box.innerHTML='';
@@ -1061,6 +1130,7 @@ function openRoomSettings(){
   document.getElementById('r-wallpaper').value=r.wallpaper||'plain';
   document.getElementById('r-wallpaperColor').value=r.wallpaperColor||'#3a3348';
   document.getElementById('r-floorThickness').value=r.floorThickness||14;
+  document.getElementById('r-groundOffset').value=FLOOR_BOT-roomGround(r);
   document.getElementById('r-wallImg').value=r.wallImg||'';
   updateSinglePreview(document.getElementById('r-wallImg'),'prev-r-wallImg');
   document.getElementById('r-wallImgUpper').value=r.wallImgUpper||'';
@@ -1071,6 +1141,11 @@ function openRoomSettings(){
   document.getElementById('r-enemyHp').value=r.enemyHp;
   document.getElementById('r-enemyAtk').value=r.enemyAtk;
   renderRoomEnemySpawns(r);
+  const canDrop=canSetEnemyDrops();
+  document.getElementById('r-enemyDrop').innerHTML=getRewardOptionsHTML(r.enemyDropItem||'');
+  document.getElementById('r-enemyDrop-grp').style.display=canDrop?'block':'none';
+  document.getElementById('r-enemyDrop-help').style.display=canDrop?'block':'none';
+  document.getElementById('r-enemyDrop-note').style.display=canDrop?'none':'block';
   document.getElementById('r-endCondition').value=r.endCondition||'arrive';
   initMediaList('list-r-preMedia',r.preludeMedia,'prev-r-preMedia');
   document.getElementById('r-preStory').value=r.preludeStory||'';
@@ -1097,12 +1172,15 @@ function saveRoomSettings(){
   r.wallpaper=document.getElementById('r-wallpaper').value;
   r.wallpaperColor=document.getElementById('r-wallpaperColor').value;
   r.floorThickness=parseInt(document.getElementById('r-floorThickness').value)||14;
+  const ng=Math.max(0,Math.min(HORIZON_MAX,parseInt(document.getElementById('r-groundOffset').value)||0));
+  if(ng!==FLOOR_BOT-roomGround(r)){ _horizonFollow=null; applyHorizon(r,ng); _horizonFollow=null; }
   r.wallImg=document.getElementById('r-wallImg').value.trim();
   r.wallImgUpper=document.getElementById('r-wallImgUpper').value.trim();
   r.bgmUrl=document.getElementById('r-bgm').value;
   r.enemyCount=parseInt(document.getElementById('r-enemyCount').value)||0;
   r.enemyHp=parseInt(document.getElementById('r-enemyHp').value)||60;
   r.enemyAtk=parseInt(document.getElementById('r-enemyAtk').value)||10;
+  r.enemyDropItem=document.getElementById('r-enemyDrop').value||'';
   saveRoomEnemySpawns(r);
   r.preludeMedia=(activeMediaArrays['list-r-preMedia']||[]).filter(x=>x.trim()!=='');
   r.preludeStory=document.getElementById('r-preStory').value;
@@ -1114,7 +1192,7 @@ function saveRoomSettings(){
   r.isEnd=document.getElementById('r-isEnd').checked;
   if(r.isStart&&!wasStart) Object.values(gameData.rooms).forEach(x=>{if(x.id!==r.id)x.isStart=false;});
   if(!r.tall){ r.objects.forEach(o=>o.floor=0); r.triggers.forEach(t=>t.floor=0); }
-  autoSave(); renderRoomList(); resizeStage(); closeModal('room-modal');
+  autoSave(); renderRoomList(); resizeStage(); syncHorizonUI(); closeModal('room-modal');
 }
 function deleteCurrentRoom(){
   sysConfirm('確定刪除此房間？',()=>{
@@ -1124,7 +1202,7 @@ function deleteCurrentRoom(){
       r.triggers=r.triggers.filter(t=>t.type!=='portal'||t.targetRoomId!==currentRoomId);});
     currentRoomId=null; autoSave(); renderRoomList(); closeModal('room-modal');
     const ks=Object.keys(gameData.rooms);
-    if(ks.length) selectRoom(ks[0]); else redrawStage();
+    if(ks.length) selectRoom(ks[0]); else { redrawStage(); syncHorizonUI(); }
   });
 }
 
@@ -1300,24 +1378,38 @@ function redrawStage(){
   drawWallImg(r.wallImg, 0);
   drawWallpaper(sctx, x0, topAll, x1-x0, botAll-topAll, r.wallpaper||'plain', r.bg, r.wallpaperColor||'#3a3348', stageScale);
 
-  const drawFloorBand=(off,label)=>{
+  const groundY=roomGround(r), lift=FLOOR_BOT-groundY;   // 角色地平線與拉高量
+  const wallImgReady=u=>{ if(!u) return false; const im=getWallImg(u); return im.complete&&im.naturalWidth>0; };
+  const drawFloorBand=(off,label,hasImg)=>{
     const top=w2s(0,FLOOR_TOP-off).y, bot=w2s(0,FLOOR_BOT-off).y;
+    const gy=w2s(0,groundY-off).y;   // 角色腳下的地面線
     const th=(r.floorThickness||14)*stageScale;
+    // 地平線被拉高、且這層沒有牆面圖時：把地板往上加厚到角色腳下，角色才不會像懸空。
+    // 有牆面圖時地板帶維持原樣，只有角色往上站到圖中的地面。
+    const ft=(lift>0&&!hasImg)?gy-th:bot-th;   // 地板帶上緣
     // 地板帶（可設厚度與顏色）
-    sctx.fillStyle=r.floor; sctx.fillRect(x0, bot-th, x1-x0, th);
+    sctx.fillStyle=r.floor; sctx.fillRect(x0, ft, x1-x0, bot-ft);
     // 地板上緣高光
-    sctx.fillStyle='rgba(255,255,255,.10)'; sctx.fillRect(x0, bot-th, x1-x0, Math.max(1,th*0.18));
-    // 地平線（裝飾色）
+    sctx.fillStyle='rgba(255,255,255,.10)'; sctx.fillRect(x0, ft, x1-x0, Math.max(1,th*0.18));
+    // 房間底緣線（裝飾色）
     sctx.strokeStyle=r.accent; sctx.lineWidth=2;
     sctx.beginPath(); sctx.moveTo(x0,bot); sctx.lineTo(x1,bot); sctx.stroke();
     // 天花板/樓層頂線
     sctx.strokeStyle='rgba(255,255,255,.12)'; sctx.lineWidth=1;
     sctx.beginPath(); sctx.moveTo(x0,top); sctx.lineTo(x1,top); sctx.stroke();
     sctx.fillStyle='rgba(255,255,255,.4)'; sctx.font='12px sans-serif';
-    sctx.fillText(label,x0+6,bot-th-4);
+    sctx.fillText(label,x0+6,top+15);   // 樓層標籤放在天花板線下方，不擋到站在地面上的範例角色
+    // 編輯器專用：拉高時用黃色虛線標出角色地平線（遊戲中不會出現這條線）
+    if(lift>0){
+      sctx.save(); sctx.strokeStyle='rgba(255,212,59,.9)'; sctx.setLineDash([8,6]); sctx.lineWidth=1.5;
+      sctx.beginPath(); sctx.moveTo(x0,gy); sctx.lineTo(x1,gy); sctx.stroke(); sctx.restore();
+      sctx.fillStyle='#ffd43b'; sctx.font='11px sans-serif'; sctx.textAlign='right';
+      // 樓中樓右側有傳送光束，標籤往左讓開
+      sctx.fillText('角色地平線 +'+lift+' px', r.tall?w2s(ROOM_W-215,0).x:x1-6, gy-4); sctx.textAlign='left';
+    }
   };
-  if(r.tall) drawFloorBand(UPPER_RISE,'上層 (牆高 3×角色)');
-  drawFloorBand(0,'下層 (牆高 3×角色)');
+  if(r.tall) drawFloorBand(UPPER_RISE,'上層 (牆高 3×角色)',wallImgReady(r.wallImgUpper||r.wallImg));
+  drawFloorBand(0,'下層 (牆高 3×角色)',wallImgReady(r.wallImg));
 
   // 樓中樓樓梯色塊（與遊戲一致，自動補齊）
   if(r.tall) drawEditorStair(r);
@@ -1344,7 +1436,8 @@ function trgMarkerPos(t){
 }
 function drawEditorStair(r){
   const sx=w2s(ROOM_W-140,0).x;
-  const topY=w2s(0,FLOOR_BOT-UPPER_RISE).y, botY=w2s(0,FLOOR_BOT).y;
+  const hz=roomGround(r);   // 傳送光束立在角色地平線上
+  const topY=w2s(0,hz-UPPER_RISE).y, botY=w2s(0,hz).y;
   const h=botY-topY;
   const coreW=20*stageScale+6, glowW=54*stageScale+8;
   // 外光暈
@@ -1368,7 +1461,7 @@ function drawEditorStair(r){
 }
 function drawSampleActor(kind,x,floor){
   const off=floor?UPPER_RISE:0;
-  const p=w2s(x,-off);
+  const p=w2s(x,roomGround(gameData.rooms[currentRoomId])-off);   // 站在角色地平線上（所見即所得）
   const fr=PREVIEW_FRAME[kind], im=previewSprites[kind];
   const dh=CHAR_H*CHAR_SCALE*stageScale, dw=(fr.sw/fr.sh)*dh;
   sctx.globalAlpha=0.5;
@@ -1484,10 +1577,13 @@ function drawTrigger(t){
     sctx.globalAlpha=1; return;
   }
 
-  // 其他觸發點：黑白（遊戲中會閃動）
+  // 其他觸發點：黑白圓標（遊戲中帶微微的柔和暈光，不閃動）
   const my=baseY-CHAR_H*0.5*stageScale;
   sctx.strokeStyle='rgba(120,120,120,.5)';sctx.setLineDash([5,4]);sctx.lineWidth=1;
   sctx.beginPath();sctx.arc(p.x,my,(t.radius||70)*stageScale,0,Math.PI*2);sctx.stroke();sctx.setLineDash([]);
+  const halo=sctx.createRadialGradient(p.x,my,9,p.x,my,27);
+  halo.addColorStop(0,'rgba(255,255,255,.32)');halo.addColorStop(1,'rgba(255,255,255,0)');
+  sctx.fillStyle=halo;sctx.beginPath();sctx.arc(p.x,my,27,0,Math.PI*2);sctx.fill();
   sctx.beginPath();sctx.arc(p.x,my,13,0,Math.PI*2);
   sctx.fillStyle='#111';sctx.fill();
   sctx.strokeStyle='#f5f5f5';sctx.lineWidth=2;sctx.stroke();
@@ -1591,6 +1687,7 @@ stage.addEventListener('mousemove',e=>{
   const CEIL = FLOOR_TOP - 300;   // 允許遠高於地板（牆面上方，甚至可懸空）
   if(up) tgt.y=Math.max(CEIL+UPPER_RISE,Math.min(FLOOR_BOT+UPPER_RISE,Math.round(wy)));
   else   tgt.y=Math.max(CEIL,Math.min(FLOOR_BOT,Math.round(wy)));
+  tgt.y=snapToHorizon(gameData.rooms[currentRoomId],tgt.y);
   redrawStage();
 });
 window.addEventListener('mouseup',()=>{
@@ -1731,7 +1828,7 @@ function loadCustomObjImage(o){
 function placeObject(x,y,floor){
   const r=gameData.rooms[currentRoomId];
   if(floor===1&&!r.tall) return sysAlert('此房間不是樓中樓，請先在房間設定改為樓中樓。');
-  const yy=Math.max(FLOOR_TOP-300,Math.min(FLOOR_BOT,y-(floor?UPPER_RISE:0)))+(floor?UPPER_RISE:0);
+  const yy=snapToHorizon(r,Math.max(FLOOR_TOP-300,Math.min(FLOOR_BOT,y-(floor?UPPER_RISE:0)))+(floor?UPPER_RISE:0));
   let o;
   if(objSource==='pickup'){
     if(!selectedPickup) return sysAlert('請先在小物件庫點選一個道具。');
@@ -1826,7 +1923,7 @@ function placeTrigger(x,y,floor){
   const r=gameData.rooms[currentRoomId];
   if(floor===1&&!r.tall) return sysAlert('此房間不是樓中樓。');
   const type=document.getElementById('trg-type').value;
-  const yy=Math.max(FLOOR_TOP-300,Math.min(FLOOR_BOT,y-(floor?UPPER_RISE:0)))+(floor?UPPER_RISE:0);
+  const yy=snapToHorizon(r,Math.max(FLOOR_TOP-300,Math.min(FLOOR_BOT,y-(floor?UPPER_RISE:0)))+(floor?UPPER_RISE:0));
   const pref={portal:'穿越',info:'資訊',embed:'嵌入',check:'檢驗',interact:'互動',machine:'機台'}[type];
   const t={
     id:'trg_'+Date.now(), type, title:'新'+pref+'點',
@@ -3021,6 +3118,8 @@ function renderEnemyThumb(canvasId, e){
   }
 }
 
+/* 敵人掉落道具需要：已啟用背包、且至少有一個道具 */
+function canSetEnemyDrops(){ return !!gameData.backpackEnabled&&Array.isArray(gameData.items)&&gameData.items.length>0; }
 /* 每房間的自訂敵人生成設定 */
 function renderRoomEnemySpawns(r){
   const box=document.getElementById('r-enemy-spawns'); if(!box)return;
@@ -3028,8 +3127,13 @@ function renderRoomEnemySpawns(r){
   if(!enemies.length){ box.innerHTML='<div style="color:#999;font-size:.8em">（尚無自訂敵人。可到「全域設定 → 自訂敵人」新增。）</div>'; return; }
   if(!Array.isArray(r.enemySpawns)) r.enemySpawns=[];
   box.innerHTML='<div style="font-weight:bold;font-size:.85em;color:#9a3030;margin-bottom:2px">自訂敵人（本房間）</div>';
+  const canDrop=canSetEnemyDrops();
   enemies.forEach(e=>{
     const sp=r.enemySpawns.find(s=>s.typeId===e.id)||{count:0,hp:e.hp,atk:e.atk,speed:e.speed};
+    // 掉落道具：可設定時顯示下拉選單；尚不能設定時用隱藏欄位保留原設定
+    const dropCell=canDrop
+      ?`<label style="font-size:.72em">🎁 全數打倒後掉落<select data-en="${e.id}" data-k="drop" class="es-in form-control" style="width:132px;padding:4px">${getRewardOptionsHTML(sp.drop||'')}</select></label>`
+      :`<input type="hidden" data-en="${e.id}" data-k="drop" class="es-in" value="${sp.drop||''}">`;
     const row=document.createElement('div');
     row.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff6f6;border:1px solid #ecc; border-radius:8px;padding:6px 10px';
     row.innerHTML=`<div style="flex:1;min-width:120px;font-weight:bold">${e.name}
@@ -3037,7 +3141,8 @@ function renderRoomEnemySpawns(r){
       <label style="font-size:.72em">數量<input type="number" min="0" max="12" value="${sp.count||0}" data-en="${e.id}" data-k="count" class="es-in form-control" style="width:56px;padding:4px"></label>
       <label style="font-size:.72em">HP<input type="number" min="1" value="${sp.hp||e.hp}" data-en="${e.id}" data-k="hp" class="es-in form-control" style="width:60px;padding:4px"></label>
       <label style="font-size:.72em">攻擊<input type="number" min="1" value="${sp.atk||e.atk}" data-en="${e.id}" data-k="atk" class="es-in form-control" style="width:56px;padding:4px"></label>
-      <label style="font-size:.72em">速度<input type="number" min="0.5" step="0.5" value="${sp.speed||e.speed}" data-en="${e.id}" data-k="speed" class="es-in form-control" style="width:56px;padding:4px"></label>`;
+      <label style="font-size:.72em">速度<input type="number" min="0.5" step="0.5" value="${sp.speed||e.speed}" data-en="${e.id}" data-k="speed" class="es-in form-control" style="width:56px;padding:4px"></label>
+      ${dropCell}`;
     box.appendChild(row);
   });
 }
@@ -3048,11 +3153,18 @@ function saveRoomEnemySpawns(r){
   document.querySelectorAll('#r-enemy-spawns .es-in').forEach(inp=>{
     const id=inp.dataset.en, k=inp.dataset.k;
     map[id]=map[id]||{typeId:id};
-    map[id][k]=(k==='speed')?parseFloat(inp.value)||0:parseInt(inp.value)||0;
+    map[id][k]=(k==='drop')?inp.value:(k==='speed')?parseFloat(inp.value)||0:parseInt(inp.value)||0;
   });
   r.enemySpawns=Object.values(map).filter(s=>(s.count||0)>0);
 }
 
+function updateSpeedLabels(){
+  const v=parseFloat(document.getElementById('g-speed').value)||4;
+  const word=v<2.5?'很慢':v<4?'偏慢':v===4?'預設':v<=6?'偏快':'很快';
+  document.getElementById('g-speed-val').textContent=(v%1?v.toFixed(1):v)+'（'+word+'）';
+  const m=parseFloat(document.getElementById('g-runMult').value)||1;
+  document.getElementById('g-runMult-val').textContent=m.toFixed(2)+'×'+(m<=1?'（不能快跑）':'');
+}
 function openGlobalSettings(){
   document.getElementById('g-startBg').value=gameData.startBgImg||'';
   updateSinglePreview(document.getElementById('g-startBg'),'prev-g-startBg');
@@ -3076,7 +3188,12 @@ function openGlobalSettings(){
   drawBulletPreview('g-bulletPreview', gameData.bulletStyle||'plasma');
   document.getElementById('g-playerHp').value=gameData.playerHp||100;
   document.getElementById('g-lives').value=gameData.lives||3;
-  document.getElementById('g-speed').value=gameData.playerSpeed||4;
+  const spEl=document.getElementById('g-speed');
+  spEl.max=Math.max(10,Math.ceil(gameData.playerSpeed||4));   // 舊專案若設得比 10 更快，仍保留原值
+  spEl.value=gameData.playerSpeed||4;
+  document.getElementById('g-runMult').value=gameData.playerRunMult||1.75;
+  document.getElementById('g-speedAdjust').checked=!!gameData.allowSpeedAdjust;
+  updateSpeedLabels();
   document.getElementById('g-timeLimitEnabled').checked=gameData.timeLimitEnabled;
   document.getElementById('g-timeLimit').value=gameData.timeLimitSeconds||300;
   document.getElementById('g-bpEnabled').checked=gameData.backpackEnabled;
@@ -3108,6 +3225,8 @@ function saveGlobalSettings(){
   gameData.playerHp=parseInt(document.getElementById('g-playerHp').value)||100;
   gameData.lives=parseInt(document.getElementById('g-lives').value)||3;
   gameData.playerSpeed=parseFloat(document.getElementById('g-speed').value)||4;
+  gameData.playerRunMult=Math.max(1,parseFloat(document.getElementById('g-runMult').value)||1.75);
+  gameData.allowSpeedAdjust=document.getElementById('g-speedAdjust').checked;
   gameData.timeLimitEnabled=document.getElementById('g-timeLimitEnabled').checked;
   gameData.timeLimitSeconds=parseInt(document.getElementById('g-timeLimit').value)||300;
   gameData.backpackEnabled=document.getElementById('g-bpEnabled').checked;
@@ -3400,6 +3519,7 @@ let curRoom=null, player=null, enemies=[], projectiles=[], particles=[];
 let camera={x:0,y:0}, keys={}, justPressed={}, score=0, lives=P.lives, gameState='title';
 let visited=[], solvedChecks=[], viewedInfos=[], clearedRooms=[], inventory=[], logs=[];
 let unlockedHints=[], usedItems=[];
+let userSpeedMul=1;   // 玩家在遊戲中自行調整的速度倍率（設計者開啟後才可調）
 let machineOpen=false, currentTrigger=null, pickupFlash=0;
 let timeLeft=P.timeLimitSeconds, timerId=null, endingTriggered=false;
 /* 強化（機台） */
@@ -3441,17 +3561,21 @@ class Entity{
     ctx.drawImage(this.sheet.img,r.sx,r.sy,r.sw,r.sh,-dw/2,-dh,dw,dh);
     ctx.restore();}
 }
-function groundYFor(e){ return FLOOR_BOT - e.floorOffset; }
+// 角色地平線：設計者可在每個房間把角色腳下的地面線往上拉（groundOffset，單位 px）
+function groundLift(){ return Math.max(0,Math.min(200,(curRoom&&curRoom.groundOffset)||0)); }
+function groundAt(off){ return FLOOR_BOT - groundLift() - off; }   // 某一層樓的地面線（世界座標 y）
+function groundYFor(e){ return groundAt(e.floorOffset); }
 
 /* ---- 玩家 ---- */
 class Player extends Entity{
   constructor(x){super(x,SOLDIER,SOLDIER_ANIM);
-    this.speed=P.playerSpeed; this.maxHp=P.playerHp; this.hp=P.playerHp;
+    this.speed=(P.playerSpeed>0?P.playerSpeed:4); this.maxHp=P.playerHp; this.hp=P.playerHp;
     this.cd=0; this.shootLock=0; this.charge=0; this.charging=false;}
   update(){
     if(this.isDead)return;
-    const running = (keys['ShiftLeft']||keys['ShiftRight']);
-    const sp=(this.speed+speedUp)*(running?1.75:1);
+    const runMult=(P.playerRunMult>=1?P.playerRunMult:1.75);   // Shift 快跑倍率（設計者可調；1 = 不能快跑）
+    const running = !!(keys['ShiftLeft']||keys['ShiftRight'])&&runMult>1;
+    const sp=(this.speed+speedUp)*(running?runMult:1)*userSpeedMul;
     let moving=false;
     if(this.shootLock<=0){
       if(keys['ArrowLeft']||keys['KeyA']){this.x-=sp;this.dir=-1;moving=true;}
@@ -3527,6 +3651,8 @@ class Enemy extends Entity{
     this.speed=opts.speed||1.6;
     this.entScale=opts.scale||1;
     this._type=opts.type||null;
+    this.dropItemId=opts.dropItemId||'';   // 這種敵人全數被打倒後要掉落的道具
+    this.dropGroup=opts.dropGroup||'';     // 同一種敵人共用的群組代號
     this.range=this.attackType==='gun'?360:70;   // 槍械遠攻範圍較大
   }
   update(pl){
@@ -3567,9 +3693,10 @@ class Enemy extends Entity{
   }
   hurt(dmg,dir){if(this.isDead)return;this.hp-=dmg;this.isHurt=true;this.hurtTimer=12;this.x+=dir*8;SFX.hit();
     for(let i=0;i<6;i++)particles.push({x:this.x,y:groundYFor(this)-this.z-60,vx:(Math.random()-0.5)*6,vy:-Math.random()*5,life:20,c:'#ffcc44'});
-    if(this.hp<=0){this.isDead=true;this.setAnim('defeated');SFX.defeat();score+=10;updateHUD();}}
+    if(this.hp<=0){this.isDead=true;this.setAnim('defeated');SFX.defeat();score+=10;updateHUD();onEnemyDefeated(this);}}
 }
 let enemyBullets=[];   // 敵人槍械子彈
+let drops=[];          // 敵人被打倒後掉在地上、等玩家撿的道具
 /* 子彈外觀（與編輯器同步的 10 種） */
 const BULLET_STYLES=[
   {id:'plasma',color:'#ffe066',glow:'#ffd000',shape:'orb',r:5},
@@ -3619,12 +3746,14 @@ function objRect(o){
 function platformHeight(x,floorOffset){
   // 站上可碰撞物件頂端
   if(!curRoom)return 0;
-  let h=0;
+  let h=0; const lift=groundLift();
   curRoom.objects.forEach(o=>{
     if(!o.collide)return;
     const of=o.floor?UPPER_RISE:0; if(of!==floorOffset)return;
     const r=objRect(o); const half=r.w/2;
-    if(x>=o.x-half&&x<=o.x+half){ h=Math.max(h, r.h*0.55); }
+    // 地平線被拉高時，仍擺在地平線下方（畫面較低處）的物件，可站立高度要扣掉這段落差
+    const sink=lift>0?Math.max(0,(o.y!=null?o.y:FLOOR_BOT)-(FLOOR_BOT-lift)):0;
+    if(x>=o.x-half&&x<=o.x+half){ h=Math.max(h, r.h*0.55-sink); }
   });
   return h;
 }
@@ -3642,7 +3771,7 @@ function handleStairs(pl){
 function loadRoom(id,fromDir){
   curRoom=P.rooms[id]; window.__curRoomId=id;
   if(!visited.includes(id))visited.push(id);
-  enemies=[];projectiles=[];particles=[];hazardProj=[];enemyBullets=[];
+  enemies=[];projectiles=[];particles=[];hazardProj=[];enemyBullets=[];drops=[];
   // 重置砲台計時器
   (curRoom.objects||[]).forEach(o=>{if(o.src==='pickup'){o._t=undefined;o._hitCd=0;o._warn=false;o._fire=false;}});
   // 生成內建機器人敵人（避開右側樓梯與出入口）
@@ -3650,7 +3779,8 @@ function loadRoom(id,fromDir){
   for(let i=0;i<n;i++){
     const x=200+Math.random()*(ROOM_W-500);
     const fo=(curRoom.tall&&Math.random()<0.35)?UPPER_RISE:0;
-    enemies.push(new Enemy(x,fo,curRoom.enemyHp||60,curRoom.enemyAtk||10));
+    enemies.push(new Enemy(x,fo,curRoom.enemyHp||60,curRoom.enemyAtk||10,
+      {dropItemId:curRoom.enemyDropItem||'', dropGroup:'builtin'}));
   }
   // 生成自訂敵人
   if(Array.isArray(curRoom.enemySpawns)){
@@ -3662,7 +3792,8 @@ function loadRoom(id,fromDir){
         const x=200+Math.random()*(ROOM_W-500);
         const fo=(curRoom.tall&&Math.random()<0.35)?UPPER_RISE:0;
         enemies.push(new Enemy(x,fo, sp.hp||type.hp||50, sp.atk||type.atk||10,
-          {sheet:sheet, anim:sheet?CUSTOM_ENEMY_ANIM:ROBOT_ANIM, attackType:type.attackType||'melee', speed:sp.speed||type.speed||2, scale:type.scale||1, type:type}));
+          {sheet:sheet, anim:sheet?CUSTOM_ENEMY_ANIM:ROBOT_ANIM, attackType:type.attackType||'melee', speed:sp.speed||type.speed||2, scale:type.scale||1, type:type,
+           dropItemId:sp.drop||'', dropGroup:'type:'+sp.typeId}));
       }
     });
   }
@@ -3998,10 +4129,61 @@ function checkPickups(){
     if((o.floor?UPPER_RISE:0)!==pf)return;
     const rad=16*(o.scale||1);   // 與縮小後視覺一致
     const cy=(o.y||FLOOR_BOT)-(o.floor?UPPER_RISE:0)-rad-6;
-    const px=player.x, py=(FLOOR_BOT-pf)-player.z-CHAR_H*0.5;
+    const px=player.x, py=groundAt(pf)-player.z-CHAR_H*0.5;
     if(Math.abs(px-o.x)<rad+22 && Math.abs(py-cy)<CHAR_H*0.6+rad){
       applyPickup(o);
     }
+  });
+}
+/* ===== 敵人掉落道具 =====
+   設計者在房間設定替某種敵人指定道具後：該種敵人在本房間全數被打倒時，
+   最後一隻會掉出道具，玩家走過去即可撿起（放入背包）。 */
+function onEnemyDefeated(e){
+  const id=e.dropItemId; if(!id||!P.backpackEnabled)return;
+  const it=(P.items||[]).find(i=>i.id===id); if(!it)return;
+  if(inventory.includes(id)||usedItems.includes(id))return;          // 已經拿過就不再掉
+  if(drops.some(d=>d.itemId===id))return;                              // 已經掉在地上
+  if(enemies.some(o=>o.dropGroup===e.dropGroup&&!o.isDead))return;     // 同種敵人還有活著的
+  drops.push({x:Math.max(40,Math.min(ROOM_W-40,e.x)),floorOffset:e.floorOffset,z:e.z+40,vz:7,itemId:id,age:0});
+  particles.push({x:e.x,y:groundYFor(e)-e.z-CHAR_H,vx:0,vy:-1.2,life:55,c:'#ffd43b',txt:'🎁 掉落：'+it.name});
+}
+function updateDrops(){
+  drops.forEach(d=>{
+    d.age++;
+    // 掉出時小小彈起，落在地面（或可站立的物件上）
+    const base=platformHeight(d.x,d.floorOffset);
+    d.z+=d.vz; d.vz-=GRAV; if(d.z<=base){d.z=base;d.vz=0;}
+    // 玩家走到旁邊就撿起
+    if(d.age>25&&player.floorOffset===d.floorOffset&&Math.abs(player.x-d.x)<34&&Math.abs(player.z-d.z)<90){
+      d.taken=true; SFX.pickup(); pickupFlash=12;
+      const it=(P.items||[]).find(i=>i.id===d.itemId);
+      addLog('敵人掉落',it?it.name:d.itemId);
+      giveReward(d.itemId);
+    }
+  });
+  drops=drops.filter(d=>!d.taken);
+}
+function drawDrops(){
+  drops.forEach(d=>{
+    const it=(P.items||[]).find(i=>i.id===d.itemId);
+    const rad=17, sx=d.x-camera.x;
+    const bob=d.vz===0?Math.sin(blinkPhase*0.08)*4:0;
+    const cy=groundAt(d.floorOffset)-d.z-46+bob-camera.y;   // 浮在地面上方約半個角色高
+    ctx.save();
+    const halo=ctx.createRadialGradient(sx,cy,rad*0.6,sx,cy,rad*2.1);
+    halo.addColorStop(0,'rgba(255,212,59,.45)'); halo.addColorStop(1,'rgba(255,212,59,0)');
+    ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(sx,cy,rad*2.1,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(sx,cy,rad,0,Math.PI*2); ctx.fillStyle='#1b2430'; ctx.fill();
+    const im=(it&&it.img)?getCustomImg(it.img):null;
+    if(im&&im.complete&&im.naturalWidth){
+      ctx.save(); ctx.beginPath(); ctx.arc(sx,cy,rad-2,0,Math.PI*2); ctx.clip();
+      ctx.drawImage(im,sx-rad,cy-rad,rad*2,rad*2); ctx.restore();
+    }else{
+      ctx.fillStyle='#fff'; ctx.font='18px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillText('🎁',sx,cy+1);
+    }
+    ctx.beginPath(); ctx.arc(sx,cy,rad,0,Math.PI*2); ctx.strokeStyle='#ffd43b'; ctx.lineWidth=2.5; ctx.stroke();
+    ctx.restore();
   });
 }
 /* ===== 敵方基地防禦武器（砲台類）：地面火焰、天花板雷射、橫向砲彈 ===== */
@@ -4014,7 +4196,7 @@ function updateTurrets(){
     if((o.floor?UPPER_RISE:0)!==pf && o.pickupType!=='cannon')return;  // 火焰/雷射只作用同層；砲彈橫掃全層
     o._t=(o._t||Math.floor(Math.random()*120))+1;
     const dmg=(o.val!=null?o.val:pk.val);
-    const gx=o.x, floorY=FLOOR_BOT-(o.floor?UPPER_RISE:0);
+    const gx=o.x, floorY=groundAt(o.floor?UPPER_RISE:0);
     if(o.pickupType==='flame'){
       // 週期：蓄力(招式前搖) → 噴發
       const cyc=o._t%110;
@@ -4056,7 +4238,7 @@ function updateTurrets(){
   // 橫向砲彈移動與命中
   hazardProj.forEach(p=>{ p.x+=p.vx; p.life--;
     if(player.floorOffset===p.floorOffset){
-      const py=(FLOOR_BOT-p.floorOffset)-player.z-CHAR_H*0.5;
+      const py=groundAt(p.floorOffset)-player.z-CHAR_H*0.5;
       if(Math.abs(player.x-p.x)<26 && Math.abs(py-p.y)<CHAR_H*0.6){
         player.hurt(p.dmg,Math.sign(p.vx)); SFX.hit(); p.life=0;
         for(let i=0;i<8;i++)particles.push({x:p.x,y:p.y,vx:(Math.random()-0.5)*6,vy:-Math.random()*4,life:18,c:'#e879f9'});
@@ -4070,7 +4252,7 @@ function drawTurretEffects(){
   curRoom.objects.forEach(o=>{
     if(o.src!=='pickup')return; const pk=PICKUPS[o.pickupType]; if(!pk||!pk.turret)return;
     const off=o.floor?UPPER_RISE:0;
-    const gx=o.x-camera.x, floorY=FLOOR_BOT-off-camera.y, ceilY=FLOOR_TOP-off-camera.y;
+    const gx=o.x-camera.x, floorY=groundAt(off)-camera.y, ceilY=FLOOR_TOP-off-camera.y;
     if(o.pickupType==='flame'){
       // 噴口
       ctx.fillStyle='#7a2d10'; ctx.fillRect(gx-16,floorY-8,32,8);
@@ -4154,10 +4336,10 @@ function applyPickup(o){
   updateHUD();
 }
 function floatText(txt,color,o){
-  particles.push({x:o.x,y:(FLOOR_BOT-(o.floor?UPPER_RISE:0))-40,vx:0,vy:-1.4,life:40,c:color,txt});
+  particles.push({x:o.x,y:groundAt(o.floor?UPPER_RISE:0)-40,vx:0,vy:-1.4,life:40,c:color,txt});
 }
 function explodeAt(o){
-  for(let i=0;i<14;i++)particles.push({x:o.x,y:(FLOOR_BOT-(o.floor?UPPER_RISE:0))-30,
+  for(let i=0;i<14;i++)particles.push({x:o.x,y:groundAt(o.floor?UPPER_RISE:0)-30,
     vx:(Math.random()-0.5)*9,vy:-Math.random()*7,life:26,c:i%2?'#ff6b3d':'#ffd43b'});
 }
 let alarmFlash=0;
@@ -4186,6 +4368,7 @@ function updateHUD(){
   let up='';
   if(attackUp)up+=` ⚡${attackUp}`; if(speedUp)up+=` ▶${speedUp.toFixed(1)}`; if(firerateUp)up+=` ⟳${firerateUp}`;
   if(defenseUp)up+=` 🛡${defenseUp}`; if(maxhpUp)up+=` ♥${maxhpUp}`; if(regenUp)up+=` ✚${regenUp}`; if(jumpUp)up+=` ↑${jumpUp}`;
+  if(P.allowSpeedAdjust)up=' 🏃×'+userSpeedMul.toFixed(1)+up;
   document.getElementById('hud-up').textContent=up;
 }
 
@@ -4214,7 +4397,7 @@ function loop(){
     // 敵人槍械子彈
     enemyBullets.forEach(b=>{ b.x+=b.vx; b.life--;
       if(player.floorOffset===b.floorOffset){
-        const py=(FLOOR_BOT-b.floorOffset)-player.z-CHAR_H*0.5;
+        const py=groundAt(b.floorOffset)-player.z-CHAR_H*0.5;
         if(Math.abs(player.x-b.x)<26&&Math.abs(py-b.y)<CHAR_H*0.55){
           player.hurt(b.dmg,Math.sign(b.vx)); b.life=0;
           for(let i=0;i<6;i++)particles.push({x:b.x,y:b.y,vx:(Math.random()-0.5)*5,vy:-Math.random()*4,life:16,c:'#ff7a3d'});
@@ -4225,6 +4408,7 @@ function loop(){
     particles.forEach(pt=>{pt.x+=pt.vx;pt.y+=pt.vy;if(!pt.txt)pt.vy+=0.4;pt.life--;});
     particles=particles.filter(pt=>pt.life>0);
     checkPickups();
+    updateDrops();
     updateTurrets();
     checkClearEnding();
     // 出入口自動提示 / 攝影機
@@ -4313,8 +4497,8 @@ function render(){
   // 樓中樓傳送光束：閃動白光圓柱 + 上下箭頭；傳送時閃黃光
   if(r.tall){
     const sx=ROOM_W-140-camera.x;
-    const topY=FLOOR_BOT-UPPER_RISE-camera.y;   // 上層地板面
-    const botY=FLOOR_BOT-camera.y;              // 下層地板面
+    const topY=groundAt(UPPER_RISE)-camera.y;   // 上層地板面
+    const botY=groundAt(0)-camera.y;              // 下層地板面
     const h=botY-topY;
     const pulse=0.5+0.5*Math.sin(blinkPhase*0.18);
     const active=stairFlash>0;                  // 傳送瞬間
@@ -4372,9 +4556,11 @@ function render(){
   enemies.filter(e=>e.floorOffset!==player.floorOffset).forEach(e=>e.draw());
   enemies.filter(e=>e.floorOffset===player.floorOffset).forEach(e=>e.draw());
   player.draw();
+  // 敵人掉落、等待撿拾的道具（畫在角色之後，才不會被倒地的敵人擋住）
+  drawDrops();
   // 蓄力條（頭頂）
   if(player.charging&&player.charge>0){
-    const px=player.x-camera.x, py=(FLOOR_BOT-player.floorOffset)-player.z-camera.y-CHAR_H-14;
+    const px=player.x-camera.x, py=groundAt(player.floorOffset)-player.z-camera.y-CHAR_H-14;
     const bw=54,bh=8;
     ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(px-bw/2-2,py-2,bw+4,bh+4);
     ctx.fillStyle='#22304a'; ctx.fillRect(px-bw/2,py,bw,bh);
@@ -4385,7 +4571,7 @@ function render(){
       ctx.fillStyle='#ffe066'; ctx.font='9px sans-serif'; ctx.textAlign='center';
       ctx.fillText('MAX',px,py-4); ctx.textAlign='left'; }
   }
-  projectiles.forEach(p=>{const sx=p.x-camera.x,sy=(FLOOR_BOT-p.floorOffset)-p.z-camera.y;
+  projectiles.forEach(p=>{const sx=p.x-camera.x,sy=groundAt(p.floorOffset)-p.z-camera.y;
     const sz=(p.big?1.7:1)*PLAYER_BULLET_SIZE;
     drawBulletShape(ctx, PLAYER_BULLET, sx, sy, sz, Math.sign(p.vx)||1);});
   // 敵人子彈（依各敵人設定的外觀）
@@ -4399,7 +4585,7 @@ function render(){
     ctx.globalAlpha=1;});
   // 互動提示
   const nt=nearestTrigger();
-  if(nt){const sx=nt.x-camera.x,sy=(FLOOR_BOT-(nt.floor?UPPER_RISE:0))-camera.y-110;
+  if(nt){const sx=nt.x-camera.x,sy=groundAt(nt.floor?UPPER_RISE:0)-camera.y-110;
     ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(sx-52,sy-16,104,24);
     ctx.fillStyle='#fff';ctx.font='12px sans-serif';ctx.textAlign='center';
     ctx.fillText('按 X 互動',sx,sy);ctx.textAlign='left';}
@@ -4410,11 +4596,18 @@ function drawFloorBand(off){
   const r=curRoom;
   const bot=FLOOR_BOT-off-camera.y;
   const th=(r.floorThickness||14);
+  // 角色地平線被拉高、且這層沒有牆面圖時：把地板往上加厚到角色腳下，角色才不會像懸空。
+  // 有牆面圖時地板帶維持原樣，只有角色往上站到圖中的地面。
+  let ft=bot-th;   // 地板帶上緣
+  if(groundLift()>0){
+    const u=off?(r.wallImgUpper||r.wallImg):r.wallImg, im=u?getWallImg(u):null;
+    if(!(im&&im.complete&&im.naturalWidth)) ft=groundAt(off)-camera.y-th;
+  }
   // 地板帶（厚度可設）
-  ctx.fillStyle=r.floor; ctx.fillRect(-camera.x, bot-th, ROOM_W, th);
+  ctx.fillStyle=r.floor; ctx.fillRect(-camera.x, ft, ROOM_W, bot-ft);
   // 上緣高光
-  ctx.fillStyle='rgba(255,255,255,.10)'; ctx.fillRect(-camera.x, bot-th, ROOM_W, Math.max(1,th*0.18));
-  // 地平線（裝飾色）
+  ctx.fillStyle='rgba(255,255,255,.10)'; ctx.fillRect(-camera.x, ft, ROOM_W, Math.max(1,th*0.18));
+  // 房間底緣線（裝飾色）
   ctx.strokeStyle=r.accent; ctx.lineWidth=2;
   ctx.beginPath(); ctx.moveTo(-camera.x,bot); ctx.lineTo(ROOM_W-camera.x,bot); ctx.stroke();
 }
@@ -4461,17 +4654,17 @@ function drawWorldTrigger(t){
   const baseY=((t.y!=null?t.y:FLOOR_BOT)-off)-camera.y;
   const sx=t.x-camera.x, sy=baseY-CHAR_H*0.5;
   const ic={portal:'⬆',info:'ℹ',embed:'🔗',check:'?',interact:'💬',machine:'⚗'}[t.type];
-  // 閃動節奏（0~1）
-  const blink=0.55+0.45*Math.sin(blinkPhase*0.12);
+  // 柔和的呼吸節奏（0~1，約 3 秒一個循環）：只讓暈光微微起伏，不做明暗反轉的閃動
+  const glow=0.5+0.5*Math.sin(blinkPhase*0.035);
 
   if(t.type==='portal'){
-    // 穿越點：與角色同高的門型發光體（無箭頭）
+    // 穿越點：與角色同高的門型發光體（無箭頭）；亮度固定，只有外圈暈光微微呼吸
     const w=CHAR_H*0.62, h=CHAR_H;
     const bx=sx-w/2, by=baseY-h;
     ctx.save();
     // 外光暈
-    ctx.globalAlpha=0.30+0.30*blink;
-    ctx.shadowColor='#7fdcff'; ctx.shadowBlur=26*blink;
+    ctx.globalAlpha=0.52+0.05*glow;
+    ctx.shadowColor='#7fdcff'; ctx.shadowBlur=14+5*glow;
     // 門框（拱頂）
     const grd=ctx.createLinearGradient(bx,by,bx,by+h);
     grd.addColorStop(0,'#dff6ff'); grd.addColorStop(0.5,'#7fc8f0'); grd.addColorStop(1,'#3a86c8');
@@ -4492,30 +4685,31 @@ function drawWorldTrigger(t){
     ctx.arc(sx,by+w*0.5,w/2,Math.PI,0,false);
     ctx.lineTo(bx+w,by+h);
     ctx.stroke();
-    // 內部流光直紋
-    ctx.globalAlpha=0.4+0.3*blink;
+    // 內部直紋（固定亮度）
+    ctx.globalAlpha=0.5;
     ctx.strokeStyle='rgba(255,255,255,.6)'; ctx.lineWidth=1;
     for(let i=1;i<=3;i++){ const lx=bx+w*i/4;
       ctx.beginPath(); ctx.moveTo(lx,by+w*0.5); ctx.lineTo(lx,by+h-4); ctx.stroke(); }
     ctx.globalAlpha=1;
     ctx.restore();
     // 標題
-    ctx.fillStyle='rgba(255,255,255,'+(0.6+0.4*blink)+')'; ctx.font='11px sans-serif'; ctx.textAlign='center';
+    ctx.fillStyle='rgba(255,255,255,.9)'; ctx.font='11px sans-serif'; ctx.textAlign='center';
     ctx.fillText(t.title, sx, by-6); ctx.textAlign='left';
     return;
   }
 
-  // 其他觸發點：黑白、遊戲中閃動
-  const g=Math.round(180+70*blink);          // 灰階閃爍
-  const shade=`rgb(${g},${g},${g})`;
-  if(!P.blindSearch){ ctx.globalAlpha=0.10+0.10*blink;
-    ctx.fillStyle=shade; ctx.fillRect(sx-2,FLOOR_TOP-off-camera.y,4,FLOOR_BOT-FLOOR_TOP); ctx.globalAlpha=1; }
+  // 其他觸發點：固定的深色圓標，外圍一圈微微呼吸的柔和暈光（不閃動）
+  if(!P.blindSearch){ ctx.fillStyle='rgba(235,240,245,.12)';
+    ctx.fillRect(sx-2,FLOOR_TOP-off-camera.y,4,FLOOR_BOT-FLOOR_TOP); }
+  const hr=30+2*glow;
+  const halo=ctx.createRadialGradient(sx,sy,10,sx,sy,hr);
+  halo.addColorStop(0,'rgba(255,255,255,'+(0.30+0.10*glow).toFixed(3)+')');
+  halo.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=halo; ctx.beginPath(); ctx.arc(sx,sy,hr,0,Math.PI*2); ctx.fill();
   ctx.beginPath(); ctx.arc(sx,sy,14,0,Math.PI*2);
-  ctx.fillStyle=`rgb(${255-g+180},${255-g+180},${255-g+180})`; // 深淺對比的黑白
-  ctx.fillStyle = blink>0.75 ? '#f5f5f5' : '#111';
-  ctx.fill();
-  ctx.strokeStyle = blink>0.75 ? '#111' : '#f5f5f5'; ctx.lineWidth=2; ctx.stroke();
-  ctx.fillStyle = blink>0.75 ? '#111' : '#f5f5f5';
+  ctx.fillStyle='#111'; ctx.fill();
+  ctx.strokeStyle='#f5f5f5'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#f5f5f5';
   ctx.font='bold 13px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
   ctx.fillText(ic,sx,sy+1); ctx.textBaseline='alphabetic'; ctx.textAlign='left';
 }
@@ -4533,6 +4727,15 @@ window.addEventListener('keydown',e=>{
   if(!keys[e.code])justPressed[e.code]=true; keys[e.code]=true;
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
   if(e.code==='KeyX'&&gameState==='play'&&!machineOpen)doTriggerInteract();
+  // 設計者允許時，玩家可用 －／＋ 鍵把自己的移動速度調慢或調快（0.5×～2×）
+  if(P.allowSpeedAdjust&&gameState==='play'&&!machineOpen&&player){
+    const dv=(e.code==='Equal'||e.code==='NumpadAdd')?0.1:(e.code==='Minus'||e.code==='NumpadSubtract')?-0.1:0;
+    if(dv){
+      userSpeedMul=Math.max(0.5,Math.min(2,Math.round((userSpeedMul+dv)*10)/10));
+      particles.push({x:player.x,y:groundYFor(player)-player.z-CHAR_H-8,vx:0,vy:-1,life:36,c:'#a7f3d0',txt:'移動速度 ×'+userSpeedMul.toFixed(1)});
+      updateHUD();
+    }
+  }
 });
 window.addEventListener('keyup',e=>{ keys[e.code]=false; });
 
@@ -4687,7 +4890,7 @@ function buildGameHTML(isPreview){
 
 <div id="game-viewer">
   <canvas id="game-canvas" width="800" height="450"></canvas>
-  <div class="ctrl-hint">← → / A D 移動 · Shift 快跑 · 空白鍵跳 · Z 射擊${gameData.weapon==='blaster'?' · C 蓄力':''} · X 互動/出入口</div>
+  <div class="ctrl-hint">← → / A D 移動 · Shift 快跑 · 空白鍵跳 · Z 射擊${gameData.weapon==='blaster'?' · C 蓄力':''} · X 互動/出入口${gameData.allowSpeedAdjust?' · －/＋ 調整速度':''}</div>
 </div>
 <div id="bp-btn" onclick="openBackpack()">🎒</div>
 ${gameData.customTabEnabled&&gameData.customTabUrl?`<div id="ctab-btn" onclick="openCustomTab()" title="${gameData.customTabName||'資訊'}">📑</div>`:''}
@@ -4858,7 +5061,7 @@ async function exportGameZip(){
 若你在編輯器上傳了自訂主角，該角色圖會「直接內嵌在 index.html 與專案檔中」（不是額外的 PNG 檔），
 因此在任何機器上開啟都能正確顯示，無需另外附上角色圖檔。
 
-操作：方向鍵/AD 移動、空白鍵跳、Z 射擊、C 蓄力(光束槍)、X 互動或進出入口。
+操作：方向鍵/AD 移動、Shift 快跑、空白鍵跳、Z 射擊、C 蓄力(光束槍)、X 互動或進出入口。${gameData.allowSpeedAdjust?'－/＋ 可調整移動速度。':''}
 
 (C) 2026 NTUSTMEG`);
 

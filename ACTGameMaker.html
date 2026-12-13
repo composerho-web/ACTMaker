@@ -383,6 +383,15 @@ body{margin:0;font-family:"Segoe UI","Microsoft JhengHei",sans-serif;background:
         </div>
       </div>
       <div class="hint-note">穿越點即房間的「出入口」。玩家走近並按 X 即可前往目標房間。</div>
+      <h3 class="section-title">🎬 穿越時的串場畫面 (選填)</h3>
+      <div class="hint-note">填了圖片／影片或文字後，玩家按 X 穿越時會先看到這個串場畫面，按「確定」才進入目標房間（目標房間若有「前情提要」，會接在串場之後顯示）。兩者都留空＝直接穿越。</div>
+      <div class="form-group">
+        <div id="list-t-portalMedia"></div>
+        <button class="btn-save" style="padding:5px 10px;font-size:.85em;background:var(--secondary)" onclick="addMediaItem('list-t-portalMedia','prev-t-portalMedia')">+ 新增串場媒體</button>
+        <div id="prev-t-portalMedia" class="img-multi-preview"></div>
+      </div>
+      <div class="form-group"><label>串場文字</label><textarea id="t-portalText" class="form-control" rows="3"></textarea></div>
+      <div class="form-group"><label><input type="checkbox" id="t-portalOnce"> 只在第一次穿越時顯示（不勾選＝每次穿越都顯示）</label></div>
     </div>
 
     <!-- 資訊點 -->
@@ -1548,6 +1557,8 @@ function objDim(o){
   return {w:(o.w||120)*(o.scale||1),h:(o.h||120)*(o.scale||1)};
 }
 const TRG_ICON={portal:'⬆',info:'ℹ',embed:'🔗',check:'?',interact:'💬',machine:'⚗'};
+// 穿越點是否設定了串場畫面（有文字或至少一個媒體）
+function portalHasStory(t){ return !!((t.text&&String(t.text).trim())||(Array.isArray(t.media)&&t.media.some(u=>u&&String(u).trim()))); }
 function drawTrigger(t){
   const off=t.floor?UPPER_RISE:0;
   const up=editingUpper();
@@ -1573,7 +1584,7 @@ function drawTrigger(t){
     sctx.arc(p.x,by+w*0.5,w/2,Math.PI,0,false);
     sctx.lineTo(bx+w,by+h); sctx.stroke();
     sctx.fillStyle='#fff';sctx.font='10px sans-serif';sctx.textAlign='center';
-    sctx.fillText(t.title,p.x,by-5);sctx.textAlign='left';
+    sctx.fillText(t.title+(portalHasStory(t)?' 🎬':''),p.x,by-5);sctx.textAlign='left';
     sctx.globalAlpha=1; return;
   }
 
@@ -1976,6 +1987,10 @@ function editTrigger(id){
     Object.values(gameData.rooms).forEach(rm=>{ if(rm.id!==currentRoomId)
       sel.innerHTML+=`<option value="${rm.id}" ${t.targetRoomId===rm.id?'selected':''}>${rm.name}</option>`;});
     document.getElementById('t-transition').value=t.transition||'none';
+    // 串場畫面（沿用觸發點共通的 media / text 欄位）
+    initMediaList('list-t-portalMedia',t.media,'prev-t-portalMedia');
+    document.getElementById('t-portalText').value=t.text||'';
+    document.getElementById('t-portalOnce').checked=t.storyOnce!==false;
   } else if(t.type==='info'){
     initMediaList('list-t-infoMedia',t.media,'prev-t-infoMedia');
     document.getElementById('t-infoText').value=t.text||'';
@@ -2024,6 +2039,9 @@ function saveTrigger(){
   if(ty==='portal'){
     t.targetRoomId=document.getElementById('t-targetRoom').value;
     t.transition=document.getElementById('t-transition').value;
+    t.media=(activeMediaArrays['list-t-portalMedia']||[]).filter(x=>x.trim()!=='');
+    t.text=document.getElementById('t-portalText').value;
+    t.storyOnce=document.getElementById('t-portalOnce').checked;
   } else if(ty==='info'){
     t.media=(activeMediaArrays['list-t-infoMedia']||[]).filter(x=>x.trim()!=='');
     t.text=document.getElementById('t-infoText').value;
@@ -3841,8 +3859,22 @@ function doTriggerInteract(){
   else if(t.type==='check'){ openCheck(t); }
   else if(t.type==='interact'){ openInteract(t); }
 }
+let portalStorySeen=[];   // 已經看過串場畫面的穿越點
+function portalHasStory(t){ return !!((t.text&&String(t.text).trim())||(Array.isArray(t.media)&&t.media.some(u=>u&&String(u).trim()))); }
 function portalTo(t){
   if(!t.targetRoomId)return sysAlert('此出入口尚未設定目標房間。');
+  // 串場：設計者替這個穿越點設定了圖片／文字時，先顯示串場畫面，玩家按「確定」後才真正穿越
+  const once=t.storyOnce!==false;
+  if(portalHasStory(t)&&!(once&&portalStorySeen.includes(t.id))){
+    if(!portalStorySeen.includes(t.id))portalStorySeen.push(t.id);
+    addLog('串場',t.title);
+    showStory(t.title,t.text,(t.media||[]).filter(u=>u&&String(u).trim()),null,
+      ()=>{ if(gameState==='play')goThroughPortal(t); });
+    return;
+  }
+  goThroughPortal(t);
+}
+function goThroughPortal(t){
   SFX.door(); addLog('穿越',curRoom.name+' → '+(P.rooms[t.targetRoomId]||{}).name);
   const dir = t.x>ROOM_W/2?'left':'right';
   const ov=document.getElementById('trans'); const mode=t.transition||'none';
@@ -4080,7 +4112,13 @@ window.useItem=useItem;
 function mediaHTML(u){return /\.(mp4|webm|ogg)$/i.test(u)
   ?`<video src="${u}" controls style="max-width:100%;border-radius:8px"></video>`
   :`<img src="${u}" style="max-width:100%;border-radius:8px">`;}
-function showStory(title,text,media,link){
+let msgOnClose=null;   // 訊息視窗按「確定」後要接著做的事
+function closeMsg(){
+  document.getElementById('ov-msg').style.display='none';
+  const cb=msgOnClose; msgOnClose=null; if(cb)cb();
+}
+function showStory(title,text,media,link,onClose){
+  msgOnClose=onClose||null;
   document.getElementById('msg-title').textContent=title||'訊息';
   let h=(media||[]).map(u=>mediaHTML(u)).join('');
   if(text)h+=`<div style="white-space:pre-wrap;line-height:1.7;margin-top:10px">${text}</div>`;
@@ -4907,7 +4945,7 @@ ${gameData.customTabEnabled&&gameData.customTabUrl?`<div id="ctab-btn" onclick="
 <!-- 訊息/故事 -->
 <div class="ov" id="ov-msg"><div class="modal"><h2 id="msg-title">訊息</h2>
   <div id="msg-body" style="max-height:60vh;overflow-y:auto"></div>
-  <button class="btn-act" onclick="document.getElementById('ov-msg').style.display='none'">確定</button></div></div>
+  <button class="btn-act" onclick="closeMsg()">確定</button></div></div>
 
 <!-- 檢驗 -->
 <div class="ov" id="ov-check"><div class="modal"><h2>❓ 檢驗任務</h2>
